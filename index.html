@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Dino Feast</title>
+<style>
+:root{font-family:Georgia,'Times New Roman',serif;background:#10251e;color:#fff}
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;touch-action:none}
+body{background:#1d3327}.game{position:relative;width:100%;height:100%;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.hud{position:absolute;z-index:4;left:18px;right:18px;top:14px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;text-shadow:2px 2px 0 #163126}
+.brand{display:flex;align-items:center;gap:10px}.brand-mark{width:46px;height:46px;border:3px solid #e8e5c8;border-radius:50%;display:grid;place-items:center;background:#3a6346;font-size:25px;box-shadow:3px 3px 0 #163126}
+.brand-name{font-weight:900;font-size:20px;letter-spacing:1px}.brand-name small{display:block;color:#d4d39c;font-size:12px;letter-spacing:3px}
+.scorebox{text-align:right}.scorebox .label{color:#d8dda9;font-size:11px;letter-spacing:3px}.scorebox .score{font-size:38px;line-height:38px;font-weight:900;color:#fff5b8}
+.progress{position:absolute;z-index:4;left:50%;bottom:20px;transform:translateX(-50%);width:min(560px,55vw);pointer-events:none}
+.progress-label{display:flex;justify-content:space-between;color:#edf0d2;font-size:11px;letter-spacing:2px;margin-bottom:7px;text-shadow:2px 2px #183528}.bar{height:12px;border:3px solid #dfe7c1;background:#2c4937;box-shadow:3px 3px 0 rgba(20,44,33,.8);padding:2px}.fill{height:100%;width:0;background:#f2ce57;transition:width .25s}
+.overlay{position:absolute;z-index:8;inset:0;display:grid;place-items:center;background:rgba(20,39,31,.18);transition:.25s}.overlay.hidden{opacity:0;pointer-events:none}.card{text-align:center;width:min(600px,calc(100% - 36px));padding:28px 24px 26px;background:rgba(19,48,35,.92);border:4px solid #dfdfbc;box-shadow:8px 8px 0 rgba(13,31,24,.75)}
+.card h1{font-size:clamp(48px,8vw,88px);line-height:.82;margin:0 0 18px;text-transform:uppercase;text-shadow:5px 5px 0 #31533b;color:#fff4ac}.card h1 span{display:block;color:#eea44c}.card p{color:#e7edce;max-width:430px;margin:0 auto 20px;line-height:1.45}.card button{font-family:inherit;font-size:20px;font-weight:900;color:#17372a;background:#f2ce57;border:3px solid #fff3b5;padding:14px 28px;box-shadow:5px 5px 0 #183528;cursor:pointer}.card button:active{transform:translate(3px,3px);box-shadow:2px 2px 0 #183528}
+.controls{position:absolute;z-index:5;display:none;left:14px;right:14px;bottom:50px;justify-content:space-between;pointer-events:none}.pad{display:grid;grid-template-columns:54px 54px;grid-template-rows:54px 54px;gap:4px}.control{pointer-events:auto;border:2px solid #e8ecc7;background:rgba(45,82,59,.78);color:#fff;border-radius:10px;font-size:22px;font-weight:bold}.control.up{grid-column:2}.control.left{grid-column:1;grid-row:2}.control.right{grid-column:2;grid-row:2}.dash{pointer-events:auto;width:68px;height:68px;border-radius:50%;align-self:center;border:3px solid #fff2b0;background:#edaa48;color:#17372a;font-weight:bold}
+@media(max-width:700px),(pointer:coarse){.hud{top:8px;left:10px;right:10px}.brand-mark{width:38px;height:38px;font-size:20px}.brand-name{font-size:15px}.brand-name small{font-size:9px}.scorebox .score{font-size:29px}.progress{bottom:8px;width:42vw}.controls{display:flex}.overlay{align-items:center}.card{padding:22px 16px}.card h1{font-size:52px}}
+</style>
+</head>
+<body>
+<div class="game" id="game">
+  <canvas id="canvas"></canvas>
+  <div class="hud">
+    <div class="brand"><div class="brand-mark">◆</div><div class="brand-name">DINO FEAST<small>SURVIVAL</small></div></div>
+    <div class="scorebox"><div class="label">BEST RANK</div><div class="score" id="score">0</div></div>
+  </div>
+  <div class="progress"><div class="progress-label"><span id="sizeLabel">HATCHLING</span><span id="nextLabel">EAT 12</span></div><div class="bar"><div class="fill" id="fill"></div></div></div>
+  <div class="overlay" id="overlay"><div class="card"><h1>Dino <span>Feast</span></h1><p>Eat smaller dinosaurs. Avoid the bigger ones. Grow from hatchling to king.</p><button id="start">START FEAST</button></div></div>
+  <div class="controls"><div class="pad"><button class="control up" data-dir="up">▲</button><button class="control left" data-dir="left">◀</button><button class="control right" data-dir="right">▶</button></div><button class="dash" id="dash">DASH</button></div>
+</div>
+<script>
+(()=>{const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d'),overlay=document.getElementById('overlay'),startBtn=document.getElementById('start'),scoreEl=document.getElementById('score'),fill=document.getElementById('fill'),sizeLabel=document.getElementById('sizeLabel'),nextLabel=document.getElementById('nextLabel');let W,H,playing=false,last=0,score=0,shake=0;const keys={};
+const world={w:2400,h:1600};let player,enemies=[];
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*d;canvas.height=H*d;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
+const colors=['#77ad58','#d39a50','#73a5a1','#b36d55','#a09a54'];
+function rand(a,b){return a+Math.random*(b-a)}
+function makeEnemy(){let r;do{r=rand(14,70)}while(player&&Math.abs(r-player.r)<8);let x=rand(40,world.w-40),y=rand(40,world.h-40);if(player){while(Math.hypot(x-player.x,y-player.y)<300){x=rand(40,world.w-40);y=rand(40,world.h-40)}}return{x,y,r,vx:rand(-.5,.5),vy:rand(-.5,.5),color:colors[Math.floor(Math.random()*colors.length)],phase:rand(0,6)}}
+function reset(){score=0;player={x:world.w/2,y:world.h/2,r:24,vx:0,vy:0,angle:0,dash:0};enemies=[];for(let i=0;i<55;i++)enemies.push(makeEnemy());updateHud();}
+function updateHud(){const ranks=['HATCHLING','RUNNER','HUNTER','BEAST','KING'];let tier=Math.min(4,Math.floor(score/15));sizeLabel.textContent=ranks[tier];let goal=(tier+1)*15;nextLabel.textContent=tier===4?'MAX SIZE':'EAT '+Math.max(0,goal-score);fill.style.width=(tier===4?'100':((score%15)/15*100)+'%');scoreEl.textContent=score}
+startBtn.onclick=()=>{reset();overlay.classList.add('hidden');playing=true;last=performance.now();requestAnimationFrame(loop)};
+addEventListener('keydown',e=>{keys[e.key.toLower]=true;if(e.key===' '){player&&dash()}});addEventListener('keyup',e=>keys[e.key.toLower]=false);
+function dash(){if(player&&player.dash<=0){player.dash=70;shake=5}}
+for(const b of document.querySelectorAll('[data-dir]')){const dir=b.dataset.dir;const down=e=>{e.prevent;keys[dir]=true};b.addEventListener('pointerdown',down);b.addEventListener('pointerup',()=>keys[dir]=false);b.addEventListener('pointercancel',()=>keys[dir]=false)}document.getElementById('dash').addEventListener('pointerdown',e=>{e.prevent;dash()});
+function loop(t){if(!playing)return;let dt=Math.min(32,t-last)/16.67;last=t;update(dt);draw();requestAnimationFrame(loop)}
+function update(dt){if(!player)return;let ax=(keys.right||keys.d||keys.arrowright?1:0)-(keys.left||keys.a||keys.arrowleft?1:0),ay=(keys.down||keys.s||keys.arrowdown?1:0)-(keys.up||keys.w||keys.arrowup?1:0);if(ax||ay){let l=Math.hypot(ax,ay);ax/=l;ay/=l;player.angle=Math.atan2(ay,ax)}let speed=player.dash>0?7.5:3.5;player.vx+=((ax*speed)-player.vx)*.28*dt;player.vy+=((ay*speed)-player.vy)*.28*dt;player.x+=player.vx*dt;player.y+=player.vy*dt;player.x=Math.max(player.r,Math.min(world.w-player.r,player.x));player.y=Math.max(player.r,Math.min(world.h-player.r,player.y));if(player.dash>0){player.dash-=dt;player.r=Math.max(24,player.r-.01*dt)}
+for(let i=enemies.length-1;i>=0;i--){let e=enemies[i];e.phase+=.025*dt;e.vx+=Math.sin(e.phase)*.012*dt;e.vy+=Math.cos(e.phase*.7)*.012*dt;e.vx*=.99;e.vy*=.99;let speed=Math.hypot(e.vx,e.vy),limit=e.r>player.r?1.15:.75;if(speed>limit){e.vx=e.vx/speed*limit;e.vy=e.vy/speed*limit}e.x+=e.vx*dt;e.y+=e.vy*dt;if(e.x<e.r||e.x>world.w-e.r)e.vx*=-1;if(e.y<e.r||e.y>world.h-e.r)e.vy*=-1;let d=Math.hypot(e.x-player.x,e.y-player.y);if(d<Math.max(player.r,e.r)*.78){if(e.r<player.r*.92){score++;player.r=Math.min(74,player.r+.65);enemies[i]=makeEnemy();shake=3;updateHud()}else if(e.r>player.r*1.08){gameOver()}}}}
+function gameOver(){playing=false;overlay.classList.remove('hidden');overlay.querySelector('h1').innerHTML='Game <span>Over</span>';overlay.querySelector('p').textContent='You earned rank '+score+' before being caught.';startBtn.textContent='TRY AGAIN'}
+function draw(){ctx.save();ctx.clearRect(0,0,W,H);let sx=shake?rand(-shake,shake):0,sy=shake?rand(-shake,shake):0;shake*=.75;ctx.translate(sx,sy);let camX=player.x-W/2,camY=player.y-H/2;camX=Math.max(0,Math.min(world.w-W,camX));camY=Math.max(0,Math.min(world.h-H,camY));ctx.translate(-camX,-camY);drawGround(camX,camY);for(const e of enemies)drawDino(e.x,e.y,e.r,e.color,false,e.phase);drawDino(player.x,player.y,player.r,'#e8c34d',true,performance.now()/180);ctx.restore();}
+function drawGround(cx,cy){ctx.fillStyle='#668b55';ctx.fillRect(cx,cy,W,H);for(let x=Math.floor(cx/80)*80;x<cx+W+80;x+=80)for(let y=Math.floor(cy/80)*80;y<cy+H+80;y+=80){ctx.fillStyle=(x/80+y/80)%2?'rgba(92,139,74,.35)':'rgba(126,160,90,.28)';ctx.fillRect(x,y,80,80);ctx.fillStyle='#496f45';let n=(x*7+y*13)%5;if(n<2){ctx.fillRect(x+18,y+18,3,3);ctx.fillRect(x+23,y+12,2,2)}}ctx.fillStyle='#3f704b';ctx.fillRect(0,0,world.w,18);ctx.fillRect(0,world.h-18,world.w,18);ctx.fillRect(0,0,18,world.h);ctx.fillRect(world.w-18,0,18,world.h)}
+function drawDino(x,y,r,color,main,phase){ctx.save();ctx.translate(x,y);let step=Math.sin(phase*2)*r*.12;ctx.fillStyle=main?'#263e30':'rgba(35,58,43,.25)';ctx.fillRect(-r*.85,-r*.12,r*1.7,r*1.05);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-r*.75,-r*.48);ctx.lineTo(-r*.2,-r*.82);ctx.lineTo(r*.55,-r*.58);ctx.lineTo(r*.92,-r*.05);ctx.lineTo(r*.65,r*.48);ctx.lineTo(-r*.55,r*.5);ctx.lineTo(-r*.82,r*.05);ctx.closePath();ctx.fill();ctx.fillRect(-r*.48,r*.42,r*.22,r*.42+step);ctx.fillRect(r*.27,r*.42,r*.22,r*.42-step);ctx.fillStyle='#496f45';ctx.fillRect(-r*.5,r*.8,r*.48,r*.12);ctx.fillRect(r*.05,r*.8,r*.48,r*.12);ctx.fillStyle=color;ctx.fillRect(r*.62,-r*.65,r*.55,r*.58);ctx.fillStyle='#26382b';ctx.fillRect(r*.82,-r*.62,r*.5,r*.12);ctx.fillRect(r*.98,-r*.35,r*.12,r*.12);ctx.fillStyle='#f3efbd';ctx.fillRect(r*.78,-r*.53,r*.12,r*.12);ctx.fillStyle='#26382b';ctx.fillRect(r*.88,-r*.49,r*.055,r*.055);ctx.fillStyle='rgba(255,255,220,.22)';ctx.fillRect(-r*.55,-r*.58,r*.22,r*.12);ctx.restore()}
+})();
+</script>
+</body>
+</html>
